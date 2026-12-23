@@ -650,7 +650,7 @@ class DataHandler:
         df_copy['genre'] = df_copy['genre'].str.split(', ')
         df_genres_exploded = df_copy.explode('genre')
         counts = df_genres_exploded['genre'].value_counts()  # nombre d'occurences
-        most_common = counts.idxmax()
+        most_common = counts.idxmax() if not counts.empty else "N/A"
         return most_common
     
     def get_top5_titles(self):

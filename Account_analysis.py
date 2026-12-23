@@ -2,6 +2,7 @@
 # Cette classe permet de lancer et structurer l'app via streamlit
 
 # modules externes
+from matplotlib import dates
 import streamlit as st
 import streamlit_antd_components as sac
 import logging
@@ -44,8 +45,8 @@ st.set_page_config(
     }
 )
 
+st.markdown(main_title_and_instructions, unsafe_allow_html=True, anchors=False)
 
-st.markdown(main_title_and_instructions, unsafe_allow_html=True)
 
 if "uploader_key" not in st.session_state: 
     st.session_state["uploader_key"] = 1
@@ -54,9 +55,18 @@ if "exemple" not in st.session_state:
     st.session_state["exemple"] = 0
 
 def upload():
-    uploaded_files = st.file_uploader(
-        accept_multiple_files=False, key=st.session_state["uploader_key"], type=["zip"],label=" "
-    )
+
+    ### create the upload zone
+    ### left (~80%) : upload zone, right (~20%) : example button
+    col1, col2 = st.columns([8,2], gap="small", vertical_alignment="bottom")
+    with col1:
+        uploaded_files = st.file_uploader(
+            accept_multiple_files=False, key=st.session_state["uploader_key"], type=["zip"], label="Drop your Letterboxd archive below... or try the example data by clicking the button on the right side of this upload zone."
+        )
+    with col2:
+        # placeholder for the example button, which is handled in the exemple() function
+        st.session_state["example_button_slot"] = st.empty()
+
 
     if uploaded_files is not None:
         logging.basicConfig(level=logging.INFO)
@@ -73,7 +83,6 @@ def upload():
         #not smooth mais fait le job pour éviter l'erreur du del de film_datas
         st.session_state["exemple"]=0
         st.rerun()
-
 
 # MAIN INTERFACE #
 
@@ -92,14 +101,19 @@ def calendar():
         """, unsafe_allow_html=True)
 
     with col3:
-        year = sac.segmented(
-        items = [sac.SegmentedItem(label=str(year)) for year in list_year], 
-        align='center', direction='vertical', color="#FF8C00",
-        divider = False, size='lg', radius=8, use_container_width=False, key="calendar_year"  
+        # emplacement rempli après la pagination, pour afficher l'année à jour au-dessus
+        year_slot = st.empty()
+        page = st.pagination(
+            num_pages=len(list_year),
+            max_visible_pages=0,
+            width="stretch",
+            key="date_pagination"
         )
+        selected_year = list_year[page - 1]
+        year_slot.markdown(f"<div class='year-badge'>{selected_year}</div>", unsafe_allow_html=True)
 
     with col4:
-        fig = data_handler.waffle(int(year))
+        fig = data_handler.waffle(int(selected_year))
         st.plotly_chart(fig)
     
     st.html("<div class='spacer', style='margin-bottom: 5%;'></div>")
@@ -159,7 +173,8 @@ def main_interface():
 
     years = data_handler.get_years()
 
-    col1, col2 = st.columns([2, 3], gap="large")
+    # catégorie | année | wrapped de l'année choisie
+    col1, col2, col3 = st.columns([5, 3, 2.5], gap="small")
     with col1:
         cat = sac.segmented(
             items=[
@@ -174,19 +189,19 @@ def main_interface():
             use_container_width=True
         )
     with col2:
-        year = sac.segmented(
-            items=[sac.SegmentedItem(label=str(y)) for y in years],
-            align='center',
-            size='xl',
-            radius='lg',
-            color='red',
-            use_container_width=True
+        year = st.selectbox(
+            "Year",
+            options=years,
+            index=0,
+            format_func=lambda y: str(y),
+            key="calendar_year",
+            label_visibility="collapsed"
         )
+    data_handler.set_year(year)
+    with col3:
+        wrapped_button(year)
 
     st.markdown('<div class="tip-block">🎬 <b>Tip:</b> Use the buttons to switch category or year. All stats update instantly!</div>', unsafe_allow_html=True)
-    data_handler.set_year(year)
-    if year=='2025':
-           prepare_wrapped()
     match cat:
         case "Watched":
             st.subheader(":blue[Genre] distribution of your watched films", divider=False, anchor=False)
@@ -348,17 +363,27 @@ def main_interface():
 
 #
 
-# TODO: intégrer le bouton d'upload dans le file_uploader (impossible mais à creuser)
 def exemple():
 
-    col1, col2 = st.columns([9,1], gap="small", vertical_alignment="top")
+    # add the "Try example data" button on the right side of the upload zone
     if st.session_state.get("exemple") != 1: #on affiche pas le bouton exemple si on a upload une archive
-        with col2:
+        example_button_slot = st.session_state.get("example_button_slot")
+        if example_button_slot is not None:
+            with example_button_slot:
+                btn = st.button(
+                    "Try example data",
+                    icon=":material/folder:",
+                    key="example_btn", 
+                    type="secondary",
+                    width='stretch'
+                )
+        else:
             btn = st.button(
-                "📂 Try example data",
+                "Try example data",
+                icon=":material/folder:",
                 key="example_btn", 
                 type="secondary",
-                width='content'
+                width='stretch'
             )
 
         if btn:
@@ -398,23 +423,28 @@ def app():
     upload()
     exemple()
 
-@st.fragment
-def prepare_wrapped():
-    if st.button("Prepare your 2025 wrapped 🎬", type="primary"):
-        logging.basicConfig(level=logging.INFO)
-        logging.info("wrapped 2025")
-        st.download_button(
-        label="Download your 2025 wrapped",
-        data=data_handler.get_wrapped(),
-        file_name="wrapped_2025.png",
+def wrapped_button(year):
+    """ Un seul bouton : l'image est générée au clic puis téléchargée directement"""
+    period = "All-time" if year == "Alltime" else str(year)
+    no_film = data_handler.get_watched_df().empty
+    st.download_button(
+        label=f"{period} wrapped",
+        data=data_handler.get_wrapped, # sans parenthèses : appelé seulement au clic
+        file_name=f"wrapped_{period.lower()}.png",
+        key="wrapped_btn",
+        width="stretch",
         mime="image/png",
+        type="primary",
         icon=":material/download:",
+        on_click="ignore", # pas de rerun de la page après le téléchargement
+        disabled=no_film,
+        help="No film watched this year" if no_film else "Download your wrapped as an image",
     )
+
 app()
 
 data_handler.temp_dir.cleanup()  # Nettoyage du dossier temporaire
 
+st.space(size="medium")
 st.markdown("---")
-
-#st.sidebar.title("About")
 st.html(bottom_bar)

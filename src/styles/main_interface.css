@@ -26,3 +26,42 @@ div[data-baseweb="tab-list"] > button[data-baseweb="tab"] > div[data-testid="stM
 .stColumns {
     margin-bottom: 16px;
 }
+
+/* Selectbox de l'année : mêmes dimensions que le sac.segmented (size xl, radius lg) */
+div[data-testid="stSelectbox"] .react-aria-ComboBox > div {
+    height: 62px !important;
+    border-radius: 16px !important;
+}
+
+/* Texte sélectionné */
+div[data-testid="stSelectbox"] .react-aria-ComboBox input {
+    font-size: 20px !important;
+}
+
+/* Bouton wrapped : mêmes dimensions que le segmented et le selectbox */
+.st-key-wrapped_btn button {
+    min-height: 62px;
+    border-radius: 16px;
+}
+
+.st-key-wrapped_btn button p {
+    font-size: 20px;
+    line-height: 1.2;
+}
+
+/* Flèche */
+div[data-testid="stSelectbox"] svg {
+    width: 20px;
+    height: 20px;
+}
+
+/* Année affichée au-dessus du calendrier */
+.year-badge {
+    background-color: #FF8C00;
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: 600;
+    text-align: center;
+    padding: 10px 0;
+    border-radius: 4px;
+}

@@ -1,6 +1,5 @@
 # modules externes
 from PIL import Image, ImageDraw, ImageFont
-import textwrap
 import requests
 from io import BytesIO
 
@@ -9,14 +8,48 @@ from io import BytesIO
 from src.utils.utils import computeRuntime
 
 class WrappedGenerator:
+    APP_URL = "letterboxd-analysis.streamlit.app"
+    DEFAULT_COVER = "https://m.media-amazon.com/images/M/MV5BNDIzNGUwZmYtODM0Yy00NjA3LTgxOGUtOTY0ZGM5MjBkM2I3XkEyXkFqcGc@._V1_SX300.jpg"
+
     def __init__(self,dataHandler):
         self.dataHandler = dataHandler #circular import avoided by importing here
     
     
-    def ellipsis(self,text,max_len=20):
-        text=str(text)
-        return text if len(text) <= max_len else text[:max_len - 3] + "..."
-    
+    def ellipsis(self, draw, text, font, max_width):
+        """ Coupe le texte avec "..." seulement s'il dépasse max_width (en pixels)"""
+        if draw.textlength(text, font=font) <= max_width:
+            return text
+        while text and draw.textlength(text + "...", font=font) > max_width:
+            text = text[:-1]
+        return text.rstrip() + "..."
+
+    def fit_text(self, draw, text, max_width, load_font):
+        """ Renvoie (texte, police) pour que le texte tienne dans la colonne :
+        une ligne en réduisant la police de 55 à 42, sinon deux lignes en 36"""
+        text = str(text)
+        for size in range(55, 41, -1):
+            font = load_font(size=size)
+            if draw.textlength(text, font=font) <= max_width:
+                return text, font
+
+        font = load_font(size=36)
+        words = text.split()
+        first = words.pop(0) if words else ""
+        while words and draw.textlength(f"{first} {words[0]}", font=font) <= max_width:
+            first += " " + words.pop(0)
+        lines = [first, " ".join(words)] if words else [first]
+        return "\n".join(self.ellipsis(draw, line, font, max_width) for line in lines), font
+
+    def load_cover(self, url):
+        """ Télécharge une affiche, renvoie None si elle est absente ou inaccessible"""
+        if not isinstance(url, str) or not url.startswith("http"):
+            return None
+        try:
+            response = requests.get(url, timeout=10)
+            response.raise_for_status()
+            return Image.open(BytesIO(response.content)).convert("RGB")
+        except (requests.RequestException, OSError):
+            return None
 
     def generate_wrapped(self):
         # Image settings
@@ -40,21 +73,20 @@ class WrappedGenerator:
 
         top5_titles=self.dataHandler.get_top5_titles()
         top5_directors=self.dataHandler.get_top5_directors()
-        response=None
+        cover=None
         for title in top5_titles:
-            url = self.dataHandler.get_url(title)
-            if url is not None:
-                response = requests.get(url)
+            cover = self.load_cover(self.dataHandler.get_url(title))
+            if cover is not None:
                 break
         # Create image
         img = Image.new("RGB", (width, height), bg_color)
         draw = ImageDraw.Draw(img)
 
-        if response is None:
-            response = requests.get("https://m.media-amazon.com/images/M/MV5BNDIzNGUwZmYtODM0Yy00NjA3LTgxOGUtOTY0ZGM5MjBkM2I3XkEyXkFqcGc@._V1_SX300.jpg")
-
-        cover = Image.open(BytesIO(response.content))
         cover_height = int(height * (4/8))
+        if cover is None:
+            cover = self.load_cover(self.DEFAULT_COVER)
+        if cover is None: # aucune affiche accessible : fond uni
+            cover = Image.new("RGB", (width, cover_height), bg_color)
         w_orig, h_orig = cover.size
         ratio = w_orig / h_orig
 
@@ -82,12 +114,14 @@ class WrappedGenerator:
                 return ImageFont.load_default(size)
 
         font_header = load_font(size=50)
-        font_row = load_font(size=55)
         font_small = load_font(size=75)
 
         # Column positions
         left_x = 70
-        right_x = 650
+        right_x = 600
+        left_width = right_x - left_x - 30
+        right_width = width - right_x - 40
+        row_height = 80
         top_y = y_offset
 
         # Draw headers for both columns (right-aligned for header on right column)
@@ -104,16 +138,13 @@ class WrappedGenerator:
         for i in range(max_rows):
             # Left cell text (if exists)
             if i < len(top5_titles):
-                left_text = top5_titles[i]
-                # Wrap if too long to the column width (approx)
-                wrapped = textwrap.fill(self.ellipsis(left_text), width=24)
-                draw.text((left_x, y), wrapped, font=font_row, fill=orange)
+                left_text, font_row = self.fit_text(draw, top5_titles[i], left_width, load_font)
+                draw.text((left_x, y + row_height // 2), left_text, font=font_row, fill=orange, anchor="lm", spacing=0)
             # Right cell text (if exists)
             if i < len(top5_directors):
-                right_text = top5_directors[i]
-                wrapped_r = textwrap.fill(self.ellipsis(right_text,14), width=24)
-                draw.text((right_x, y), wrapped_r, font=font_row, fill=orange)
-            y += 80  # move to next row
+                right_text, font_row = self.fit_text(draw, top5_directors[i], right_width, load_font)
+                draw.text((right_x, y + row_height // 2), right_text, font=font_row, fill=orange, anchor="lm", spacing=0)
+            y += row_height  # move to next row
 
         y += 80 
         draw.text((left_x, y), "Minutes watched", font=font_header, fill=muted)
@@ -123,6 +154,12 @@ class WrappedGenerator:
         draw.text((left_x, y), str(int(runtime)), font=font_small, fill=vert)
 
         draw.text((right_x, y), top_genre, font=font_small, fill=bleu)
+
+        # Titre avec la période puis url de l'app, centrés en bas de l'image
+        year = self.dataHandler.year
+        period = "all-time" if year == "Alltime" else year
+        draw.text((width // 2, height - 125), f"My {period} wrapped", font=font_header, fill=text_color, anchor="mm")
+        draw.text((width // 2, height - 60), self.APP_URL, font=load_font(size=36), fill=muted, anchor="mm")
 
         buffer = BytesIO()
         img.save(buffer, format="PNG")

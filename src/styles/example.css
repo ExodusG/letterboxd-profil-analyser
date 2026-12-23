@@ -8,3 +8,17 @@
     background-color: rgba(255, 140, 0, 0.1);
     color: #FF8C00;
 }
+
+/* Zone d'upload et bouton d'exemple : même hauteur, même arrondi, même taille de texte */
+[data-testid="stFileUploaderDropzone"],
+.st-key-example_btn button {
+    min-height: 68px;
+    border-radius: 16px;
+}
+
+[data-testid="stFileUploaderDropzone"] p,
+[data-testid="stFileUploaderDropzoneInstructions"] span,
+.st-key-example_btn button p {
+    font-size: 20px;
+    line-height: 1.2;
+}
