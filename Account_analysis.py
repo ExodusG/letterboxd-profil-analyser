@@ -427,9 +427,15 @@ def wrapped_button(year):
     """ Un seul bouton : l'image est générée au clic puis téléchargée directement"""
     period = "All-time" if year == "Alltime" else str(year)
     no_film = data_handler.get_watched_df().empty
+
+    def generate_wrapped():
+        # appelé uniquement au clic sur le bouton
+        logging.info(f"Wrapped button clicked (period: {period})")
+        return data_handler.get_wrapped()
+
     st.download_button(
         label=f"{period} wrapped",
-        data=data_handler.get_wrapped, # sans parenthèses : appelé seulement au clic
+        data=generate_wrapped, # sans parenthèses : appelé seulement au clic
         file_name=f"wrapped_{period.lower()}.png",
         key="wrapped_btn",
         width="stretch",

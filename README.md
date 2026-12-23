@@ -27,10 +27,10 @@ pip install -r requirements.txt
 ```toml
 API_KEY_ARRAY=["YOU_API_KEY"]
 prod="true for prod"
-dns="sentry dns"
-sheet_name="name file of gsheet"
-[gcp_service_account]
-#All the google drive app key
+db_name="your db name"
+db_secret="your db password for the user"
+db_host="your db host"
+db_username="your db username"
 ```
 4. Run the streamlit app
 
@@ -58,7 +58,7 @@ For the **front** :
 
 For the **storage**
 
-- Movie data is cached in a Google Spreadsheet
+- We are using a postgres database
 - We also store the name of the ZIP file for easier debugging in case of import / request error
 
 ## 🎬 Movie Data API
@@ -80,7 +80,7 @@ Instead, we rely on user-exported data:
 
 - You upload your ZIP export from Letterboxd (includes watchlist, ratings, reviews, etc.)
 
-- We process each NEW movie with OMDb and cache the data in a Google Sheet
+- We process each NEW movie with OMDb and cache the data in a database
 
 - Over time, as more users contribute, the dataset grows and becomes faster to process
 
