@@ -19,6 +19,10 @@
     background: linear-gradient(to bottom, rgba(14,17,23,0.97), rgba(14,17,23,0.99));
 }
 
+.title-letters {
+    letter-spacing: 0.195em;
+}
+
 .title-container h1 {
     font-weight: 800;
     letter-spacing: -0.5px;

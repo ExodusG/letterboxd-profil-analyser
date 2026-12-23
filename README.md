@@ -1,5 +1,5 @@
 # Letterboxd Profil Analyser 
-Letterboxd stat | Letterboxd analysis
+Free Letterboxd stats: upload your export to explore your favorite genres, directors and ratings, and download your yearly wrapped.
 
 ---
 
